@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live TV Portal</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f5f9; margin: 0; padding: 20px; }
+        .site-header { text-align: center; margin-bottom: 25px; padding: 15px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .site-header h1 { margin: 0; color: #2c1e5c; font-size: 28px; font-weight: 800; }
+        .site-header p { margin: 8px 0 0 0; color: #666; font-size: 15px; }
+        .tv-container { display: flex; gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .player-wrapper { flex: 2.5; background: #000; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; aspect-ratio: 16/9; }
+        .placeholder { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #111; color: white; z-index: 10; padding: 20px; }
+        .placeholder h2 { margin: 0 0 10px 0; font-size: 24px; color: #ebe5ff; }
+        .placeholder p { margin: 0; font-size: 14px; color: #888; }
+        video { width: 100%; height: 100%; outline: none; display: none; }
+        .sidebar { flex: 1; background: #fff; border-radius: 12px; padding: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; flex-direction: column; max-height: 550px; }
+        .search-box { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 15px; box-sizing: border-box; outline: none; font-size: 14px; flex-shrink: 0; }
+        .filters { display: flex; gap: 8px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 10px; flex-shrink: 0; }
+        .filters::-webkit-scrollbar { height: 4px; }
+        .filters::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+        .filter-btn { padding: 8px 14px; border: 1px solid #ddd; border-radius: 20px; background: white; cursor: pointer; font-size: 13px; white-space: nowrap; flex-shrink: 0; transition: all 0.2s; }
+        .filter-btn:hover { background: #f0f0f0; }
+        .filter-btn.active { background: #2c1e5c; color: #fff; border-color: #2c1e5c; }
+        .channel-list { flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 5px; }
+        .channel-list::-webkit-scrollbar { width: 6px; }
+        .channel-list::-webkit-scrollbar-thumb { background: #ccc; border-radius: 6px; }
+        .channel-item { display: flex; align-items: center; padding: 10px; border-radius: 8px; cursor: pointer; transition: background 0.2s; border: 1px solid transparent; }
+        .channel-item:hover { background: #f8f9fa; border-color: #eee; }
+        .channel-item.active { background: #ebe5ff; border-color: #d8cbf9; }
+        .channel-icon { width: 42px; height: 42px; background: #333; color: white; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 15px; font-size: 15px; text-transform: uppercase; }
+        .channel-info h4 { margin: 0 0 4px 0; font-size: 14px; color: #222; }
+        .channel-info p { margin: 0; font-size: 11px; color: #777; }
+        .site-footer { max-width: 1200px; margin: 25px auto 0 auto; text-align: center; padding: 15px; background: #ffffff; border-radius: 12px; box-shadow: 0 -4px 15px rgba(0,0,0,0.02); color: #777; font-size: 13px; }
+        .site-footer a { color: #2c1e5c; text-decoration: none; font-weight: 600; }
+        @media (max-width: 768px) { .tv-container { flex-direction: column; } .sidebar { max-height: 400px; } .player-wrapper { aspect-ratio: auto; height: 250px; } }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+
+<div class="site-header">
+    <h1 id="site-title">StreamVibe Live TV</h1>
+    <p id="welcome-msg">Welcome to our Live TV Portal. Choose a category or search for your favorite channel to start watching!</p>
+</div>
+
+<div class="tv-container">
+    <div class="player-wrapper">
+        <div id="player-placeholder" class="placeholder">
+            <h2>Welcome to StreamVibe LiveTV Portal</h2>
+            <p>Select a channel from the list to start watching.</p>
+        </div>
+        <video id="video-player" controls autoplay playsinline></video>
+    </div>
+
+    <div class="sidebar">
+        <input type="text" class="search-box" id="searchInput" placeholder="Search channels...">
+        <div class="filters">
+            <button class="filter-btn active" onclick="filterChannels('All')">All</button>
+            <button class="filter-btn" onclick="filterChannels('Sports')">Sports</button>
+            <button class="filter-btn" onclick="filterChannels('News')">News</button>
+            <button class="filter-btn" onclick="filterChannels('Entertainment')">Entertainment</button>
+            <button class="filter-btn" onclick="filterChannels('Kids')">Kids</button>
+        </div>
+        <div class="channel-list" id="channelList"></div>
+    </div>
+</div>
+
+<div class="site-footer">
+    <p>&copy; 2026 StreamVibe Live TV. All rights reserved.</p>
+</div>
+
+<script>
+    // সিকিউরিটি ও অবফাস্কেশন (টোকেন রিমুভ করা হয়েছে)
+    const serverBase = "aHR0cDovLzEwMy41OS4xNzYuNzI6ODA4My8="; // এনকোডেড সার্ভার আইপি
+    const streamExt = "L3ZpZGVvLm0zdTg="; // এনকোডেড .m3u8 এক্সটেনশন
+
+    const channels = [
+        { name: "T Sports", id: "live1", category: "Sports", path: "live1" },
+        { name: "Star Sports 1", id: "live3", category: "Sports", path: "live3" },
+        { name: "Star Sports 1 Hindi", id: "ss1_hindi", category: "Sports", path: "ss1_hindi" },
+        { name: "Star Sports Select 1", id: "ss_select_1", category: "Sports", path: "ss_select_1" },
+        { name: "Star Sports 3", id: "star_sports_3", category: "Sports", path: "star_sports_3" },
+        
+        { name: "ATN News", id: "atn_news", category: "News", path: "atn_news" },
+        { name: "DBC News", id: "dbc_news", category: "News", path: "dbc_news" },
+        { name: "Ekattor TV", id: "ekattor_tv", category: "News", path: "ekattor_tv" },
+        { name: "Jamuna TV", id: "jamuna_tv", category: "News", path: "jamuna_tv" },
+        { name: "News24", id: "news24", category: "News", path: "news24" },
+        { name: "Somoy TV", id: "somoy_tv", category: "News", path: "somoy_tv" },
+        { name: "Channel 24", id: "channel24", category: "News", path: "channel24" },
+        
+        { name: "Star Jalsha", id: "live2", category: "Entertainment", path: "live2" },
+        { name: "Jalsha Movies", id: "live4", category: "Entertainment", path: "live4" },
+        { name: "Sun Bangla", id: "sun_bangla", category: "Entertainment", path: "sun_bangla" },
+        { name: "Ananda TV", id: "ananda_tv", category: "Entertainment", path: "ananda_tv" },
+        { name: "Bangla Vision", id: "banglavision", category: "Entertainment", path: "banglavision" },
+        { name: "Bijoy TV", id: "bijoy_tv", category: "Entertainment", path: "bijoy_tv" },
+        { name: "Boishakhi TV", id: "boishakhi_tv", category: "Entertainment", path: "boishakhi_tv" },
+        { name: "BTV World", id: "btv_world", category: "Entertainment", path: "btv_world" },
+        { name: "Channel 9", id: "channel_9", category: "Entertainment", path: "channel_9" },
+        { name: "Channel i", id: "channel_i", category: "Entertainment", path: "channel_i" },
+        { name: "Deepto TV", id: "deepto_tv", category: "Entertainment", path: "deepto_tv" },
+        { name: "Desh TV", id: "desh_tv", category: "Entertainment", path: "desh_tv" },
+        { name: "Ekushey TV", id: "ekushey_tv", category: "Entertainment", path: "ekushey_tv" },
+        { name: "GTV", id: "gtv", category: "Entertainment", path: "gtv" },
+        { name: "Mohona TV", id: "mohona_tv", category: "Entertainment", path: "mohona_tv" },
+        { name: "Global HD", id: "global_hd", category: "Entertainment", path: "global_hd" },
+        { name: "Maasranga TV", id: "maasranga", category: "Entertainment", path: "maasranga" },
+        { name: "Nexus TV", id: "nexus_tv", category: "Entertainment", path: "nexus_tv" },
+        { name: "Rtv", id: "rtv", category: "Entertainment", path: "rtv" },
+        { name: "SATV", id: "satv", category: "Entertainment", path: "satv" },
+        { name: "My TV", id: "mytv", category: "Entertainment", path: "mytv" },
+        { name: "Nagorik TV", id: "nagorik_tv", category: "Entertainment", path: "nagorik_tv" },
+        
+        { name: "Duronto TV", id: "duronto_tv", category: "Kids", path: "duronto_tv" }
+    ];
+
+    const video = document.getElementById('video-player');
+    const placeholder = document.getElementById('player-placeholder');
+    const channelListDiv = document.getElementById('channelList');
+    const searchInput = document.getElementById('searchInput');
+    let hls;
+    let activeChannelId = null;
+
+    function playStream(channelPath, element) {
+        // ডাইনামিক ভাবে লিঙ্ক তৈরি হচ্ছে (টোকেন ছাড়া)
+        const streamUrl = atob(serverBase) + channelPath + atob(streamExt);
+        
+        placeholder.style.display = 'none';
+        video.style.display = 'block';
+
+        if (hls) { hls.destroy(); }
+        
+        if (Hls.isSupported()) {
+            hls = new Hls();
+            hls.loadSource(streamUrl);
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                video.play().catch(e => console.log("Autoplay prevented"));
+            });
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = streamUrl;
+            video.addEventListener('loadedmetadata', function() { video.play(); });
+        }
+
+        document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+        if(element) element.classList.add('active');
+    }
+
+    function renderChannels(list) {
+        channelListDiv.innerHTML = '';
+        list.forEach((channel) => {
+            const initials = channel.name.substring(0, 2);
+            const div = document.createElement('div');
+            
+            div.className = `channel-item ${activeChannelId === channel.id ? 'active' : ''}`;
+            
+            div.innerHTML = `
+                <div class="channel-icon">${initials}</div>
+                <div class="channel-info">
+                    <h4>${channel.name}</h4>
+                    <p>${channel.category}</p>
+                </div>
+            `;
+            
+            div.onclick = () => {
+                activeChannelId = channel.id;
+                playStream(channel.path, div);
+            };
+            
+            channelListDiv.appendChild(div);
+        });
+    }
+
+    window.filterChannels = function(category) {
+        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+        
+        const filtered = category === 'All' ? channels : channels.filter(c => c.category === category);
+        renderChannels(filtered);
+    };
+
+    searchInput.addEventListener('input', (e) => {
+        const term = e.target.value.toLowerCase();
+        const filtered = channels.filter(c => c.name.toLowerCase().includes(term));
+        renderChannels(filtered);
+    });
+
+    renderChannels(channels);
+</script>
+
+</body>
+</html>
